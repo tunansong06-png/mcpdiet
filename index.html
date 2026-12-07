@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCPDiet — Cut MCP Context Bloat &amp; Audit Secrets Locally</title>
+  <meta name="description" content="100% client-side MCP token profiler, hardcoded secret scanner, and cross-client config converter for Claude Code, Cursor, VS Code, OpenAI Codex TOML, and Windsurf." />
+  <meta name="waffo-verify" content="2c7f75f1b9dd397a6646872347ce290c" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark">M</span>
+        <span class="brand-name">MCPDiet</span>
+        <span class="badge-local">100% Local · Zero Uploads</span>
+      </div>
+      <nav class="topnav">
+        <a href="#workbench">Workbench</a>
+        <a href="#pro-pack">Pro CLI ($12)</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">For Claude Code · Cursor · OpenAI Codex · VS Code · Windsurf</p>
+        <h1>Stop burning 35% of your context window on silent MCP schemas.</h1>
+        <p class="subhead">
+          Paste any <code>mcp.json</code>, <code>config.toml</code>, or raw <code>tools/list</code> output.
+          Instantly see which MCP servers eat your rate limit, strip hardcoded API keys, and convert configs across 5 AI coding clients — entirely in your browser.
+        </p>
+      </div>
+      <div class="hero-stats" aria-label="Live summary metrics">
+        <div class="stat-card">
+          <span class="stat-label">Active MCP Footprint</span>
+          <strong class="stat-value" id="metric-tokens">0 tok</strong>
+          <span class="stat-sub" id="metric-window">0% of 200K window</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Hidden Input Waste</span>
+          <strong class="stat-value" id="metric-cost">$0.00/mo</strong>
+          <span class="stat-sub">Est. 1,200 turns @ $3/M</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Security Findings</span>
+          <strong class="stat-value" id="metric-findings">0</strong>
+          <span class="stat-sub" id="metric-findings-sub">Clean config</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="workbench" class="workbench">
+      <div class="panel input-panel">
+        <div class="panel-header">
+          <div>
+            <h2>1. Input MCP Config</h2>
+            <p class="panel-hint">Accepts JSON, JSONC, VS Code <code>servers</code>, Codex <code>config.toml</code>, or raw <code>tools/list</code> JSON.</p>
+          </div>
+          <div class="preset-bar">
+            <button type="button" class="btn-chip active" data-preset="bloated">Bloated Stack</button>
+            <button type="button" class="btn-chip" data-preset="codex">Codex TOML</button>
+            <button type="button" class="btn-chip" data-preset="lean">Lean Stack</button>
+            <button type="button" class="btn-chip" data-preset="toolslist">Exact tools/list</button>
+          </div>
+        </div>
+        <textarea id="config-input" spellcheck="false" aria-label="MCP configuration input"></textarea>
+        <div class="panel-footer">
+          <span id="parse-status" class="status-ok">Ready</span>
+          <div class="footer-actions">
+            <label class="btn-ghost file-btn">
+              Load File
+              <input type="file" id="file-upload" accept=".json,.toml,.txt" hidden />
+            </label>
+            <button type="button" id="btn-clear" class="btn-ghost">Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel output-panel">
+        <div class="panel-header tabs-header">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab active" data-tab="xray" role="tab">Context X-Ray</button>
+            <button type="button" class="tab" data-tab="security" role="tab">Security &amp; Sanitize <span id="sec-pill" class="pill hidden">0</span></button>
+            <button type="button" class="tab" data-tab="convert" role="tab">Convert Client</button>
+            <button type="button" class="tab" data-tab="report" role="tab">Markdown Report</button>
+          </div>
+        </div>
+
+        <div class="tab-body" id="tab-xray">
+          <div class="budget-meter-wrap">
+            <div class="budget-meter-label">
+              <span>Context Window Consumed Before Your First Prompt</span>
+              <strong id="meter-pct-text">0%</strong>
+            </div>
+            <div class="budget-meter-track">
+              <div id="budget-meter-fill" class="budget-meter-fill" style="width: 0%"></div>
+            </div>
+          </div>
+          <p class="panel-hint" id="xray-hint">Toggle servers off below to simulate how much context and monthly cost you save.</p>
+          <div id="server-list" class="server-list"></div>
+          <div id="savings-banner" class="savings-banner hidden"></div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-security">
+          <div class="action-row">
+            <button type="button" id="btn-sanitize" class="btn-primary">Strip All Secrets to ${ENV_VAR}</button>
+            <button type="button" id="btn-download-env" class="btn-ghost hidden">Download .env.mcp.example</button>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+          <div id="sanitized-wrap" class="code-box-wrap hidden">
+            <div class="code-box-header">
+              <span>Sanitized Config (Safe to Commit)</span>
+              <button type="button" id="btn-copy-sanitized" class="btn-mini">Copy</button>
+            </div>
+            <pre id="sanitized-output"></pre>
+          </div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-convert">
+          <div class="convert-controls">
+            <div class="format-buttons">
+              <button type="button" class="btn-chip active" data-format="claude">Claude (.mcp.json)</button>
+              <button type="button" class="btn-chip" data-format="cursor">Cursor</button>
+              <button type="button" class="btn-chip" data-format="vscode">VS Code</button>
+              <button type="button" class="btn-chip" data-format="codex">Codex (TOML)</button>
+              <button type="button" class="btn-chip" data-format="windsurf">Windsurf</button>
+            </div>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="chk-strip-disabled" checked />
+              Exclude toggled-off servers
+            </label>
+          </div>
+          <div class="code-box-wrap">
+            <div class="code-box-header">
+              <span id="convert-filename">.mcp.json</span>
+              <div>
+                <button type="button" id="btn-copy-converted" class="btn-mini">Copy</button>
+                <button type="button" id="btn-download-converted" class="btn-mini">Download</button>
+              </div>
+            </div>
+            <pre id="converted-output"></pre>
+          </div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-report">
+          <div class="code-box-wrap">
+            <div class="code-box-header">
+              <span>mcpdiet-audit-report.md</span>
+              <div>
+                <button type="button" id="btn-copy-report" class="btn-mini">Copy Markdown</button>
+                <button type="button" id="btn-download-report" class="btn-mini">Download .md</button>
+              </div>
+            </div>
+            <pre id="report-output"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pro-pack" class="pro-section">
+      <div class="pro-header">
+        <p class="eyebrow">One-Time Download · No Subscription · Works Offline Forever</p>
+        <h2>Need exact live probing across your entire machine?</h2>
+        <p class="subhead">
+          The browser tool above is free forever. Upgrade to the <strong>MCPDiet Pro Toolkit</strong> when you want automatic local machine scanning, real stdio <code>tools/list</code> profiling, Git secret-guard hooks, and lean MCP profiles.
+        </p>
+      </div>
+
+      <div class="pricing-grid">
+        <div class="price-card">
+          <h3>Web Workbench</h3>
+          <div class="price-tag">$0 <span>forever</span></div>
+          <ul class="feature-list">
+            <li>Client-side JSON / JSONC / Codex TOML analyzer</li>
+            <li>14+ hardcoded secret &amp; supply-chain checks</li>
+            <li>5-client format converter &amp; env sanitizer</li>
+            <li>Raw <code>tools/list</code> exact token counter</li>
+            <li>Zero server calls — your configs never leave your browser</li>
+          </ul>
+          <a href="#workbench" class="btn-ghost full-width">Use Free Above</a>
+        </div>
+
+        <div class="price-card featured">
+          <div class="ribbon">Launch Special · Save $7</div>
+          <h3>MCPDiet Pro Toolkit</h3>
+          <div class="price-tag">$12 <span class="strike">$19</span> <span>one-time</span></div>
+          <ul class="feature-list">
+            <li><strong>Zero-dependency Node CLI (<code>mcpdiet</code>)</strong> — auto-discovers Claude Desktop, Claude Code, Cursor, Codex, Windsurf &amp; project configs</li>
+            <li><strong>Live Stdio Prober (<code>mcpdiet probe</code>)</strong> — spawns real MCP servers and measures exact per-tool token cost via JSON-RPC</li>
+            <li><strong>Git Pre-Commit Secret Guard Hook</strong> — blocks accidental API key leaks in <code>.mcp.json</code> &amp; <code>config.toml</code> before commit</li>
+            <li><strong>Curated Lean MCP Profiles + Rules Pack</strong> — cut always-on overhead under 4,000 tokens (&lt;2% window)</li>
+            <li><strong>Full Offline HTML Workbench + Lifetime v1.x Updates</strong></li>
+          </ul>
+          <div class="checkout-actions">
+            <button type="button" id="btn-buy-card" class="btn-primary full-width">Get Pro Toolkit — $12 One-Time</button>
+            <button type="button" id="btn-buy-usdc" class="btn-ghost full-width">Pay $12 USDT (TRON / TRC-20)</button>
+          </div>
+          <p class="guarantee">Instant ZIP download · 100% local code · Full source included (MIT-clean, zero obfuscation)</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="faq-section">
+      <h2>Frequently Asked Questions</h2>
+      <div class="faq-grid">
+        <div class="faq-item">
+          <h3>Do my API keys ever leave my browser?</h3>
+          <p>Never. MCPDiet is a pure static client-side tool with zero analytics and zero backend API calls. You can disconnect Wi-Fi or inspect the Network tab to verify.</p>
+        </div>
+        <div class="faq-item">
+          <h3>How are token counts calculated?</h3>
+          <p>For raw <code>tools/list</code> JSON or <code>mcpdiet probe</code>, tokens are computed directly from the exact JSON tool schemas. For static config files, MCPDiet uses empirical benchmarks from real MCP server schemas.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Which AI coding clients are supported?</h3>
+          <p>Claude Desktop, Claude Code (<code>.mcp.json</code> / <code>~/.claude.json</code>), Cursor (<code>.cursor/mcp.json</code>), VS Code (<code>.vscode/mcp.json</code>), OpenAI Codex (<code>~/.codex/config.toml</code>), and Windsurf.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Why one-time $12 instead of a subscription?</h3>
+          <p>Local developer utilities should not be monthly rent. Pay once, own the full readable source code of the CLI, hooks, and offline app forever.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>MCPDiet v1.0.0 — Local-first MCP context optimizer</span>
+      <span style="display:flex;gap:16px;flex-wrap:wrap;">
+        <a href="./terms.html" style="color:var(--muted);text-decoration:none;">Terms</a>
+        <a href="./privacy.html" style="color:var(--muted);text-decoration:none;">Privacy</a>
+        <a href="./refund.html" style="color:var(--muted);text-decoration:none;">Refund Policy</a>
+        <a href="mailto:tunansong06@gmail.com" style="color:var(--muted);text-decoration:none;">Support</a>
+      </span>
+    </div>
+  </footer>
+
+  <!-- Checkout / USDC Modal -->
+  <div id="checkout-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Checkout</h3>
+        <button type="button" id="btn-close-modal" class="btn-mini" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
