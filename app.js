@@ -5,7 +5,7 @@
 
 // === DEPLOYMENT CHECKOUT CONFIG ===
 const MCPDIET_CHECKOUT = {
-  cardCheckoutUrl: "https://pancake.waffo.ai/store/mcpdiet-0zc6ww7y/product/PROD_2QLX82SI5DNR2L2t7XS0bC?type=onetime&currency=USD",
+  cardCheckoutUrl: "https://pancake.waffo.ai/store/mcpdiet-0zc6ww7y/product/PROD_7dLxvee8SfGmulMgoVaAk8?type=onetime&currency=USD",
   usdtTronAddress: "TTiG18s8zKmcQ3nkyuA11wWcbtySEPJDiX",
   deliveryContactEmail: "tunansong06@gmail.com",
   priceUsd: 12
